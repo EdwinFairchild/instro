@@ -69,9 +69,11 @@ def test_unloaded_read_and_settings(bench, function, root, selected, test_range,
         dmm.set_range(None)
         assert int(wire.query(f"{root}:RANG:AUTO?")) == 1
     finally:
-        if original_nplc is not None:
-            dmm.set_aperture_nplc(original_nplc)
-        dmm.set_range(None if original_auto else original_range)
+        try:
+            if original_nplc is not None:
+                dmm.set_aperture_nplc(original_nplc)
+        finally:
+            dmm.set_range(None if original_auto else original_range)
 
 
 if __name__ == "__main__":

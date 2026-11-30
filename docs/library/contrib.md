@@ -59,19 +59,19 @@ The category-level class (`InstroPSU`, `InstroDMM`, etc.) is always imported fro
 
 This is the complete set of `instro-contrib` drivers as of the current release.
 
-### Siglent SDM3055 digital multimeter
-
-**Class**: `SiglentSDM3055`\
-**Import**: `from instro.contrib.drivers import SiglentSDM3055`\
-**Tested against**: SDM3055, firmware `1.01.01.20R2`\
-**Protocol**: SCPI over VXI-11 (Ethernet)
-
 ### Matrix WPS300S-series PSU
 
 **Class**: `MatrixWPS300S`  
 **Import**: `from instro.contrib.drivers import MatrixWPS300S`  
 **Tested against**: WPS300S-150-5 (0–150 V, 0–5 A, 300 W)  
 **Protocol**: SCPI over RS-232, 9600 baud 8-N-1
+
+### Siglent SDM3055 digital multimeter
+
+**Class**: `SiglentSDM3055`\
+**Import**: `from instro.contrib.drivers import SiglentSDM3055`\
+**Tested against**: SDM3055, firmware `1.01.01.20R2`\
+**Protocol**: SCPI over VXI-11 (Ethernet)
 
 Drivers should be added to this list as part of the merge which brings them into the main branch. For pre-release drivers browse [`packages/instro-contrib/instro/contrib/`](https://github.com/nominal-io/instro/tree/main/packages/instro-contrib/instro/contrib) or [this file](https://github.com/nominal-io/instro/blob/main/docs/guides/library/contrib.mdx) in the source GitHub repository.
 
