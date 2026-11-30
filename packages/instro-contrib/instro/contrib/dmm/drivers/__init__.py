@@ -1,3 +1,5 @@
 """Community-contributed DMM drivers."""
 
-__all__: list[str] = []
+from instro.contrib.dmm.drivers.siglent_sdm3055 import SiglentSDM3055
+
+__all__ = ["SiglentSDM3055"]
