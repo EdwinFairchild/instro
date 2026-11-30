@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import math
 
+from pyvisa.constants import StatusCode
+from pyvisa.errors import VisaIOError
+
 from instro.dmm import DMMDriverBase
 from instro.dmm.types import MeasurementFunction
 from instro.lib.transports.visa import VisaConfig, VisaDriver
@@ -19,7 +22,11 @@ _FUNCTIONS = {
 
 
 class SiglentSDM3055(DMMDriverBase):
-    """Measure voltage, current, and resistance on a Siglent SDM3055."""
+    """Measure voltage, current, and resistance on a Siglent SDM3055.
+
+    For scalar reads, use immediate triggering with one trigger and one sample.
+    An overload indication from the meter is returned as NaN.
+    """
 
     def __init__(self, visa_resource: str | VisaConfig) -> None:
         """Connect through VISA, for example ``SiglentSDM3055("TCPIP0::meter.local::inst0::INSTR")``."""
@@ -31,8 +38,17 @@ class SiglentSDM3055(DMMDriverBase):
     def close(self) -> None:
         self._visa.close()
 
+    def _query(self, command: str) -> str:
+        try:
+            return self._visa.query(command)
+        except VisaIOError as exc:
+            if exc.error_code == StatusCode.error_timeout:
+                # Discard the pending reply before another caller acquires the VISA lock.
+                self._visa.clear()
+            raise
+
     def _check_errors(self) -> None:
-        reply = self._visa.query("SYST:ERR?").strip()
+        reply = self._query("SYST:ERR?").strip()
         if reply.partition(",")[0].strip() not in ("0", "+0"):
             raise RuntimeError(f"Siglent SDM3055 reported error: {reply}")
 
@@ -48,8 +64,10 @@ class SiglentSDM3055(DMMDriverBase):
         # FUNC preserves per-function settings. MEAS? resets the range and trigger configuration.
         with self._visa.lock():
             self.set_measurement_function(function)
-            reply = self._visa.query("READ?")
+            reply = self._query("READ?")
             self._check_errors()
+            if "," in reply:
+                raise ValueError("SDM3055 returned multiple readings. Set trigger count and sample count to 1.")
             value = float(reply)
             return math.nan if abs(value) == 9.9e37 else value
 

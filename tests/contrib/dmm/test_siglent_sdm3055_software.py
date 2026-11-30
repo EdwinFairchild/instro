@@ -4,6 +4,8 @@ import math
 from unittest.mock import call, patch
 
 import pytest
+from pyvisa.constants import StatusCode
+from pyvisa.errors import VisaIOError
 
 from instro.contrib.drivers import SiglentSDM3055
 from instro.dmm import InstroDMM, MeasurementFunction
@@ -56,6 +58,40 @@ def test_open_circuit_and_scpi_error(meter):
     with pytest.raises(RuntimeError, match="-222"):
         driver.measure_dc_voltage()
     assert visa.query.call_args_list.count(call("READ?")) == 1
+
+
+def test_error_after_read(meter):
+    driver, visa = meter
+    visa.query.side_effect = ["+0, No error", "1.0", '-222, "Data out of range"']
+    with pytest.raises(RuntimeError, match="-222"):
+        driver.measure_dc_voltage()
+
+
+def test_multi_sample_reply(meter):
+    driver, visa = meter
+    visa.query.side_effect = ["+0, No error", "1.0,1.1", "+0, No error"]
+    with pytest.raises(ValueError, match="multiple readings"):
+        driver.measure_dc_voltage()
+
+
+def test_timeout_discards_late_reply_before_retry(meter):
+    driver, visa = meter
+    replies = iter(
+        ["+0, No error", VisaIOError(StatusCode.error_timeout), "1.0", "+0, No error", "2.0", "+0, No error"]
+    )
+
+    def query(command):
+        reply = next(replies)
+        if isinstance(reply, VisaIOError):
+            raise reply
+        return reply
+
+    visa.query.side_effect = query
+    visa.clear.side_effect = lambda: next(replies)
+    with pytest.raises(VisaIOError):
+        driver.measure_dc_voltage()
+    visa.clear.assert_called_once_with()
+    assert driver.measure_dc_voltage() == 2.0
 
 
 def test_integration_time(meter):
