@@ -32,3 +32,6 @@ For an SPD3303X-E on Ethernet, use `SiglentSPD3303("TCPIP0::supply.local::inst0:
 with the supply's address and `num_channels=2`. CH1 and CH2 are programmable. CH3 uses
 the front-panel selector. The driver uses LF for VXI-11 commands when the VISA write
 terminator has its default value. This also applies to JSON configurations.
+
+On the X-E, setting voltage or current and enabling an output select that channel on
+the front panel. The driver confirms the selection before sending the command.

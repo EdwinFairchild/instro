@@ -4,6 +4,8 @@ from collections.abc import Iterator
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+from pyvisa.constants import StatusCode
+from pyvisa.errors import VisaIOError
 
 from instro import InstroPSU
 from instro.lib.exceptions import FeatureNotSupportedError
@@ -36,11 +38,103 @@ def test_siglent_init_builds_visa_driver_from_resource(siglent_visa_cls: MagicMo
 
 
 def test_siglent_open_close_delegate_to_visa(siglent: SiglentSPD3303, siglent_visa: MagicMock) -> None:
+    siglent_visa.query.return_value = "Siglent Technologies,SPD3303X,serial,firmware"
     siglent.open()
     siglent.close()
 
     siglent_visa.open.assert_called_once()
     siglent_visa.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("method", "value", "command"),
+    [
+        ("set_voltage", 1.0, "CH2:VOLT 1.000"),
+        ("set_current_limit", 0.05, "CH2:CURR 0.050"),
+        ("output_enable", True, "OUTP CH2,ON"),
+    ],
+)
+def test_xe_waits_for_target_channel(siglent, siglent_visa, method, value, command):
+    ok = "0  No Error"
+    siglent_visa.query.side_effect = [
+        "Siglent Technologies,SPD3303X-E,serial,firmware",
+        "CH1",
+        ok,
+        "CH1",
+        ok,
+        "CH2",
+        ok,
+    ]
+    siglent.open()
+    getattr(siglent, method)(value, channel=2)
+    assert siglent_visa.write.call_args_list == [call("INST CH2"), call("INST CH2"), call(command)]
+    assert siglent_visa.query.call_args_list == [
+        call("*IDN?"),
+        call("INST?"),
+        call("SYST:ERR?"),
+        call("INST?"),
+        call("SYST:ERR?"),
+        call("INST?"),
+        call("SYST:ERR?"),
+    ]
+
+
+def test_xe_cannot_enable_until_channel_selected(siglent, siglent_visa):
+    replies = iter(["Siglent Technologies,SPD3303X-E,serial,firmware", "CH1", "0  No Error", "CH2"])
+    with patch("instro.psu.drivers.siglent_spd3303.time.monotonic", return_value=0.0) as clock:
+
+        def query(cmd):
+            reply = next(replies)
+            if reply == "CH2":
+                clock.return_value = 2.1
+            return reply
+
+        siglent_visa.query.side_effect = query
+        siglent.open()
+        with pytest.raises(TimeoutError, match="CH2"):
+            siglent.output_enable(True, channel=2)
+    siglent_visa.write.assert_called_once_with("INST CH2")
+    siglent_visa.query.side_effect = ["0  No Error"]
+    siglent.output_enable(False, channel=2)
+    assert siglent_visa.write.call_args_list[-1] == call("OUTP CH2,OFF")
+
+
+def test_repeated_open_keeps_existing_session(siglent, siglent_visa):
+    siglent_visa.query.side_effect = ["Siglent Technologies,SPD3303X-E,serial,firmware", "0  No Error"]
+    siglent.open()
+    siglent.open()
+    siglent.output_enable(False, channel=1)
+    siglent_visa.open.assert_called_once_with()
+    siglent_visa.close.assert_not_called()
+    siglent_visa.write.assert_called_once_with("OUTP CH1,OFF")
+
+
+def test_xe_selection_query_timeout_aborts_write(siglent, siglent_visa):
+    siglent_visa.query.side_effect = [
+        "Siglent Technologies,SPD3303X-E,serial,firmware",
+        VisaIOError(StatusCode.error_timeout),
+    ]
+    siglent.open()
+    with pytest.raises(VisaIOError):
+        siglent.set_voltage(1.0, channel=2)
+    siglent_visa.clear.assert_called_once_with()
+    siglent_visa.write.assert_not_called()
+    assert 0 < siglent_visa.temporary_timeout.call_args.args[0] <= 2000
+
+
+def test_identity_failure_closes_session(siglent, siglent_visa):
+    siglent_visa.query.return_value = ""
+    with pytest.raises(RuntimeError, match="SPD3303-series"):
+        siglent.open()
+    siglent_visa.close.assert_called_once_with()
+
+
+def test_original_spd3303x_keeps_channel_qualified_commands(siglent, siglent_visa):
+    siglent_visa.query.side_effect = ["Siglent Technologies,SPD3303X,serial,firmware", '+0,"No error"']
+    siglent.open()
+    siglent.set_voltage(1.0, channel=2)
+    siglent_visa.write.assert_called_once_with("CH2:VOLT 1.000")
+    assert siglent_visa.query.call_args_list == [call("*IDN?"), call("SYST:ERR?")]
 
 
 def test_xe_ethernet_defaults_and_explicit_config(siglent_visa_cls: MagicMock) -> None:
