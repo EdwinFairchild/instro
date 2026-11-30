@@ -1,5 +1,7 @@
 """Siglent SPD3303-series PSU driver."""
 
+from dataclasses import replace
+
 from instro.lib.exceptions import FeatureNotSupportedError
 from instro.lib.transports.visa import TerminatorConfig, VisaConfig, VisaDriver
 from instro.psu import PSUDriverBase
@@ -10,8 +12,14 @@ class SiglentSPD3303(PSUDriverBase):
 
     def __init__(self, visa_resource: str | VisaConfig) -> None:
         # The X-E returns an empty VXI-11 reply when commands end in CRLF.
-        if isinstance(visa_resource, str) and visa_resource.upper().startswith("TCPIP"):
-            visa_resource = VisaConfig(visa_resource, terminator=TerminatorConfig(write="\n"))
+        config = VisaConfig(visa_resource) if isinstance(visa_resource, str) else visa_resource
+        address = config.visa_resource.upper()
+        if (
+            address.startswith("TCPIP")
+            and address.endswith("::INSTR")
+            and config.terminator.write == TerminatorConfig().write
+        ):
+            visa_resource = replace(config, terminator=replace(config.terminator, write="\n"))
         self._visa = VisaDriver(visa_resource)
 
     def open(self) -> None:

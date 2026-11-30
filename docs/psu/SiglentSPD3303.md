@@ -30,5 +30,5 @@ Parameters and methods specific to {py:obj}`SiglentSPD3303 <instro.psu.drivers.s
 
 For an SPD3303X-E on Ethernet, use `SiglentSPD3303("TCPIP0::supply.local::inst0::INSTR")`
 with the supply's address and `num_channels=2`. CH1 and CH2 are programmable. CH3 uses
-the front-panel selector. When supplying an explicit `VisaConfig`, set the write terminator
-to `"\n"` for this model.
+the front-panel selector. The driver uses LF for VXI-11 commands when the VISA write
+terminator has its default value. This also applies to JSON configurations.
