@@ -27,3 +27,8 @@ psu = InstroPSU(
 ```
 
 Parameters and methods specific to {py:obj}`SiglentSPD3303 <instro.psu.drivers.siglent_spd3303.SiglentSPD3303>` can be found in the [Reference](/ref/index.md).
+
+For an SPD3303X-E on Ethernet, use `SiglentSPD3303("TCPIP0::supply.local::inst0::INSTR")`
+with the supply's address and `num_channels=2`. CH1 and CH2 are programmable. CH3 uses
+the front-panel selector. When supplying an explicit `VisaConfig`, set the write terminator
+to `"\n"` for this model.
