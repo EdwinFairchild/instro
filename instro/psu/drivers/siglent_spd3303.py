@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+from pyvisa.rname import InvalidResourceName, ResourceName, TCPIPInstr
+
 from instro.lib.exceptions import FeatureNotSupportedError
 from instro.lib.transports.visa import TerminatorConfig, VisaConfig, VisaDriver
 from instro.psu import PSUDriverBase
@@ -13,12 +15,7 @@ class SiglentSPD3303(PSUDriverBase):
     def __init__(self, visa_resource: str | VisaConfig) -> None:
         # The X-E returns an empty VXI-11 reply when commands end in CRLF.
         config = VisaConfig(visa_resource) if isinstance(visa_resource, str) else visa_resource
-        address = config.visa_resource.upper()
-        if (
-            address.startswith("TCPIP")
-            and address.endswith("::INSTR")
-            and config.terminator.write == TerminatorConfig().write
-        ):
+        if config.terminator.write == TerminatorConfig().write and _is_vxi11(config.visa_resource):
             visa_resource = replace(config, terminator=replace(config.terminator, write="\n"))
         self._visa = VisaDriver(visa_resource)
 
@@ -184,6 +181,15 @@ class SiglentSPD3303(PSUDriverBase):
         fields = err.replace(",", " ", 1).split(maxsplit=1)
         if not fields or fields[0] not in ("0", "+0"):
             raise RuntimeError(f"Siglent PSU reported error: {err}")
+
+
+def _is_vxi11(address: str) -> bool:
+    try:
+        parsed = ResourceName.from_string(address)
+    except InvalidResourceName:
+        # VISA aliases are resolved by the backend when the session opens.
+        return False
+    return isinstance(parsed, TCPIPInstr) and not parsed.lan_device_name.lower().startswith("hislip")
 
 
 def _psu_mode_to_str(mode: int) -> str:

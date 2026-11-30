@@ -71,6 +71,18 @@ def test_xe_json_config_preserves_visa_options(siglent_visa_cls: MagicMock) -> N
     assert config.timeout.recv == 5
 
 
+@pytest.mark.parametrize("address", ["TCPIP::supply.local", "TCPIP0::supply.local::inst0"])
+def test_xe_abbreviated_vxi11_resources(siglent_visa_cls: MagicMock, address: str) -> None:
+    SiglentSPD3303(address)
+    siglent_visa_cls.assert_called_once_with(VisaConfig(address, terminator=TerminatorConfig(write="\n")))
+
+
+@pytest.mark.parametrize("address", ["supply_alias", "TCPIP0::host::5025::SOCKET", "TCPIP0::host::hislip0::INSTR"])
+def test_other_transports_keep_visa_defaults(siglent_visa_cls: MagicMock, address: str) -> None:
+    SiglentSPD3303(address)
+    siglent_visa_cls.assert_called_once_with(address)
+
+
 def test_xe_setpoint_and_error_code(siglent: SiglentSPD3303, siglent_visa: MagicMock) -> None:
     siglent_visa.query.side_effect = ["1.00", "0  No Error", "1.00", "+01,Command error"]
     assert siglent.get_voltage_setpoint(1) == 1.0
