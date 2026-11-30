@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from instro.lib.exceptions import FeatureNotSupportedError
+from instro.lib.transports.visa import TerminatorConfig, VisaConfig
 from instro.psu.drivers.siglent_spd3303 import SiglentSPD3303
 
 
@@ -39,6 +40,22 @@ def test_siglent_open_close_delegate_to_visa(siglent: SiglentSPD3303, siglent_vi
 
     siglent_visa.open.assert_called_once()
     siglent_visa.close.assert_called_once()
+
+
+def test_xe_ethernet_defaults_and_explicit_config(siglent_visa_cls: MagicMock) -> None:
+    resource = "TCPIP0::supply.local::inst0::INSTR"
+    SiglentSPD3303(resource)
+    siglent_visa_cls.assert_called_once_with(VisaConfig(resource, terminator=TerminatorConfig(write="\n")))
+    custom = VisaConfig(resource, terminator=TerminatorConfig(write="\r"))
+    SiglentSPD3303(custom)
+    assert siglent_visa_cls.call_args.args[0] is custom
+
+
+def test_xe_setpoint_and_error_code(siglent: SiglentSPD3303, siglent_visa: MagicMock) -> None:
+    siglent_visa.query.side_effect = ["1.00", "0  No Error", "1.00", "+01,Command error"]
+    assert siglent.get_voltage_setpoint(1) == 1.0
+    with pytest.raises(RuntimeError, match="Command error"):
+        siglent.get_voltage_setpoint(1)
 
 
 def test_siglent_set_voltage_writes_per_channel(siglent: SiglentSPD3303, siglent_visa: MagicMock) -> None:
